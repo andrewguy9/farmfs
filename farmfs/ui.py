@@ -717,7 +717,13 @@ def farmfs_ui(argv: List[str], cwd: Path) -> int:
         mkfs(root, udd_path)
         print("FileSystem Created %s using blobstore %s" % (root, udd_path))
     else:
-        vol = get_vol(args, cwd)
+        try:
+            vol = get_vol(args, cwd)
+        except ValueError as vol_err:
+            print(f"Failed to construct FarmFS Volume: {vol_err}")
+            exitcode |= 1
+            return exitcode
+
         paths = empty_default(
             map(lambda x: userPath2Path(x, cwd), args["<path>"]), [vol.root]
         )
