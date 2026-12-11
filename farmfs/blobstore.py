@@ -13,7 +13,7 @@ from farmfs.fs import (
     walk_path,
 )
 import http.client
-from http.client import HTTPResponse
+from http.client import BAD_REQUEST, HTTPResponse
 import json
 import logging
 from contextlib import contextmanager
@@ -547,6 +547,8 @@ class HttpBlobstoreSession:
                 dup = False
             elif resp.status == http.client.OK:
                 dup = True
+            elif resp.status == http.client.BAD_REQUEST:
+                raise ValueError(resp.reason)
             else:
                 raise RuntimeError(f"blobstore returned status code: {resp.status}")
         return dup
