@@ -153,8 +153,8 @@ class FileBlobstoreSession:
             return self._tracked(dst_path.safeopen("wb", lambda _: self._tmp_dir))
         return _write_handle_thunk
 
-    # TODO force should exist all all blobstore types.
-    def import_via_fd(self, getSrcHandle: HandleThunk[Readable[bytes]], blob: str, force=False) -> bool:
+    # TODO force and verify should exist all all blobstore types.
+    def import_via_fd(self, getSrcHandle: HandleThunk[Readable[bytes]], blob: str, force=False, verify=False) -> bool:
         """
         Imports a new file to the blobstore via copy.
         getSrcHandle is a function which returns a read handle to copy from.
@@ -168,8 +168,11 @@ class FileBlobstoreSession:
             parent = dst_path.parent()
             assert parent is not None, "blob path cannot be root"
             ensure_dir(parent)
-            verified_file_copier = verifiedfilecopier(blob.encode())
-            withHandles2(getSrcHandle, self._write_handle(dst_path), verified_file_copier)
+            if verify:
+                copier = verifiedfilecopier(blob.encode())
+            else:
+                copier = copyfileobj
+            withHandles2(getSrcHandle, self._write_handle(dst_path), copier)
             ensure_readonly(dst_path)
         # TODO do we want to return duplicate or "we imported"?
         return duplicate
