@@ -526,8 +526,13 @@ class HttpBlobstoreSession:
         resp.close = _close_and_clear  # type: ignore[method-assign]
         return resp
 
-    def import_via_fd(self, getSrcHandle: HandleThunk[Readable[bytes]], blob: str, force: bool = False) -> bool:
-        # TODO handle force.
+    def import_via_fd(self,
+                      getSrcHandle: HandleThunk[Readable[bytes]],
+                      blob: str,
+                      force: bool = False,
+                      verify: bool = False) -> bool:
+        # Note: The API doesn't handle force or verify bceause we don't want clients forcing
+        #       blobs into the server. Currently the server is force=False, verify=True.
         if self._conn is None:
             raise RuntimeError("HttpBlobstoreSession: session is not open")
         if self._handle_outstanding:
