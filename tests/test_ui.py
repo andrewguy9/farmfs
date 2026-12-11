@@ -1155,29 +1155,13 @@ def test_remote_upload_download(
         with run_server(server_root2, 5002):
             url2 = get_endpoint(5002) if get_endpoint else str(server_root2)
             # TODO S3 now rejects corrupt blobs at upload. Except a crash. FarmFS Server does not fidn the corruption.
-            if remote_type in ("s3", "api"):
-                with pytest.raises(ValueError):
-                    r = dbg_ui(
-                        delnone(
-                            [remote_type, "upload", source_type, snap_name, "--quiet", url2]
-                        ),
-                        vol1,
-                    )
-            else:
-                r = dbg_ui(
+            with pytest.raises(ValueError):
+                dbg_ui(
                     delnone(
                         [remote_type, "upload", source_type, snap_name, "--quiet", url2]
                     ),
-                    vol1,
-                )
-                captured = capsys.readouterr()
-                assert r == 0
-                r = dbg_ui([remote_type, "check", "--quiet", url2], vol1)
-                captured = capsys.readouterr()
-                assert r == 2
-                assert captured.out == blob_a + " " + b_csum + "\n"
-                assert captured.err == ""
-                # Read the files from remote:
+                    vol1)
+            # Read the files from remote:
             r = dbg_ui([remote_type, "read", url, blob_a, blob_a], vol1)
             captured = capsys.readouterr()
             assert r == 0
