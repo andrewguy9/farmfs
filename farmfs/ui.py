@@ -1014,7 +1014,7 @@ def copy_blobs(
         for blob in blobs:
             def get_src(b: str = blob) -> ContextManager[Readable[bytes]]:
                 return src_sess.read_handle(b)
-            dst_sess.import_via_fd(get_src, blob)  # TODO We could use verify=True here.
+            dst_sess.import_via_fd(get_src, blob, verify=True)
             count += 1
     return count
 
