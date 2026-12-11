@@ -13,7 +13,7 @@ from farmfs.fs import (
     walk_path,
 )
 import http.client
-from http.client import BAD_REQUEST, HTTPResponse
+from http.client import HTTPResponse
 import json
 import logging
 from contextlib import contextmanager
@@ -169,7 +169,7 @@ class FileBlobstoreSession:
             assert parent is not None, "blob path cannot be root"
             ensure_dir(parent)
             if verify:
-                copier = verifiedfilecopier(blob.encode())
+                copier = verifiedfilecopier(blob)
             else:
                 copier = copyfileobj
             withHandles2(getSrcHandle, self._write_handle(dst_path), copier)

@@ -1148,7 +1148,6 @@ def test_remote_upload_download(
         a_blob.unlink()
         with a_blob.open("w") as fd:
             fd.write("b")
-        b_csum = str(a.checksum())
         ensure_readonly(a_blob)
 
         server_root2 = tmp.join("server2")

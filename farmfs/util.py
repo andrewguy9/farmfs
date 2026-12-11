@@ -593,7 +593,7 @@ def copyfileobj(fsrc: Readable[bytes], fdst: Writable[bytes], length: int = 16 *
         bytes_copied += len(buf)
 
 
-def verifiedfilecopier(csum: bytes):
+def verifiedfilecopier(csum: str):
 
     def copyfileobjverified(fsrc: Readable[bytes], fst: Writable[bytes], length: int = 16 * 1024) -> None:
         """copy data from file-like object fsrc to file-like object fdst and validae checksum."""
@@ -603,7 +603,7 @@ def verifiedfilecopier(csum: bytes):
             hasher.update(buf)
             fst.write(buf)
             bytes_copied += len(buf)
-        digest = hasher.hexdigest().encode()
+        digest = hasher.hexdigest()
         if digest != csum:
             raise ValueError(f"Checksum mismatch. Expected {csum} recived {digest}")
 
