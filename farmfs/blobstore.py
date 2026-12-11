@@ -30,6 +30,7 @@ from farmfs.util import (
     HandleThunk,
     pipeline,
     Readable,
+    verifiedfilecopier,
     withHandles2,
 )
 
@@ -167,7 +168,8 @@ class FileBlobstoreSession:
             parent = dst_path.parent()
             assert parent is not None, "blob path cannot be root"
             ensure_dir(parent)
-            withHandles2(getSrcHandle, self._write_handle(dst_path), copyfileobj)
+            verified_file_copier = verifiedfilecopier(blob.encode())
+            withHandles2(getSrcHandle, self._write_handle(dst_path), verified_file_copier)
             ensure_readonly(dst_path)
         # TODO do we want to return duplicate or "we imported"?
         return duplicate

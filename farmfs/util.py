@@ -16,6 +16,8 @@ from typing import (Any, Concatenate, ContextManager, IO, Dict,
 
 from concurrent.futures import ThreadPoolExecutor, wait, Future, FIRST_COMPLETED
 from concurrent.futures.thread import _threads_queues
+from hashlib import md5
+
 
 # Configure module-level logger
 logger = logging.getLogger(__name__)
@@ -582,31 +584,36 @@ def _writebuf(dst: Writable[bytes], buf: bytes) -> Writable[bytes]:
     dst.write(buf)
     return dst
 
-
 # TODO do the fsck fixers need to use this?
 def copyfileobj(fsrc: Readable[bytes], fdst: Writable[bytes], length: int = 16 * 1024) -> None:
     """copy data from file-like object fsrc to file-like object fdst"""
     bytes_copied = 0
-    last_read_time = time.monotonic()
-    try:
+    while True:
+        buf = fsrc.read(length)
+        if not buf:
+            break
+        fdst.write(buf)
+        bytes_copied += len(buf)
+
+
+def verifiedfilecopier(csum: bytes):
+
+    def copyfileobjverified(fsrc: Readable[bytes], fst: Writable[bytes], length: int = 16 * 1024) -> None:
+        """copy data from file-like object fsrc to file-like object fdst and validae checksum."""
+        bytes_copied = 0
+        hasher = md5()
         while True:
             buf = fsrc.read(length)
-            now = time.monotonic()
             if not buf:
                 break
-            elapsed = now - last_read_time
-            last_read_time = now
-            if elapsed > 1.0:
-                logger.debug("copyfileobj: slow read %.2fs, bytes_copied_so_far=%d", elapsed, bytes_copied)
-            fdst.write(buf)
+            hasher.update(buf)
+            fst.write(buf)
             bytes_copied += len(buf)
-    except Exception as e:
-        elapsed_since_last = time.monotonic() - last_read_time
-        logger.debug(
-            "copyfileobj: %s after %d bytes, %.2fs since last successful read",
-            type(e).__name__, bytes_copied, elapsed_since_last,
-        )
-        raise
+        digest = hasher.hexdigest().encode()
+        if digest != csum:
+            raise ValueError(f"Checksum mismatch. Expected {csum} recived {digest}")
+
+    return copyfileobjverified
 
 
 # TODO do the fsck fixers need to use this?
