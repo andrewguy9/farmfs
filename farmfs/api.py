@@ -40,13 +40,15 @@ def get_app(args: dict[str, str]) -> Flask:
             upload_fd = request.stream
             # HTTP doesn't give us retry capability on upload_fd
             with vol.bs.session() as sess:
-                duplicate = sess.import_via_fd(lambda: upload_fd, blob)
+                duplicate = sess.import_via_fd(lambda: upload_fd, blob, verify=True)
             if duplicate:
                 status = 200
             else:
                 status = 201
             headers["Location"] = url_for("blob_get_head", blob=blob, _external=True)
             return jsonify({"duplicate": duplicate, "blob": blob}), status, headers
+        except ValueError as ve:
+            return jsonify({"error": str(ve)}), 400, headers
         except Exception as e:
             return jsonify({"error": str(e)}), 500, headers
 
