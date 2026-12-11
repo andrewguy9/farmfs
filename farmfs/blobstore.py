@@ -293,7 +293,7 @@ class FileBlobstore:
         ensure_immutable_readable(path)
 
 
-def _s3_putter(bucket: str, key: str, md5: bytes) -> Callable[[Readable[bytes], s3conn], bool]:
+def _s3_putter(bucket: str, key: str, md5: bytes | None) -> Callable[[Readable[bytes], s3conn], bool]:
     """Returns a function that uploads src_fd to (bucket, key), skipping if the object
     already exists. Returns True if the blob was already present, False if it was uploaded."""
     def s3_put(src_fd: Readable[bytes], s3Conn: s3conn) -> bool:
@@ -384,9 +384,16 @@ class S3BlobstoreSession:
     def _clear_handle(self) -> None:
         self._handle_outstanding = False
 
-    def import_via_fd(self, getSrcHandle: HandleThunk[Readable[bytes]], blob: str, force: bool = False) -> bool:
+    def import_via_fd(self,
+                      getSrcHandle: HandleThunk[Readable[bytes]],
+                      blob: str,
+                      force: bool = False,
+                      verify: bool = False) -> bool:
         key = self._key(blob)
-        md5 = bytes.fromhex(blob)
+        if verify:
+            md5 = bytes.fromhex(blob)
+        else:
+            md5 = None
         ioFn = _s3_putter(self._bucket, key, md5)
         with getSrcHandle() as src:
             return ioFn(src, self._conn)
