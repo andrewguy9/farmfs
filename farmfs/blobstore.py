@@ -23,6 +23,7 @@ import re
 from typing import ContextManager, IO, Generator, Iterator, List, Optional, Tuple
 from urllib.parse import urlparse
 from s3lib import Connection as s3conn, ConnectionLifecycleError, LIST_BUCKET_KEY
+from s3lib.errors import BadDigest
 from farmfs.util import (
     copyfileobj,
     fmap,
@@ -287,13 +288,16 @@ class FileBlobstore:
         ensure_immutable_readable(path)
 
 
-def _s3_putter(bucket: str, key: str) -> Callable[[Readable[bytes], s3conn], bool]:
+def _s3_putter(bucket: str, key: str, md5: bytes) -> Callable[[Readable[bytes], s3conn], bool]:
     """Returns a function that uploads src_fd to (bucket, key), skipping if the object
     already exists. Returns True if the blob was already present, False if it was uploaded."""
     def s3_put(src_fd: Readable[bytes], s3Conn: s3conn) -> bool:
         # put_object2 with if_none_match=True returns None when the object already exists
         # (upload skipped) and a PutResult when it was freshly uploaded.
-        result = s3Conn.put_object2(bucket, key, src_fd, if_none_match=True)
+        try:
+            result = s3Conn.put_object2(bucket, key, src_fd, if_none_match=True, md5_hint=md5)
+        except BadDigest as digest_error:
+            raise ValueError("S3 rejected PUT with checksum mismatch.", digest_error)
         already_existed = result is None
         return already_existed
     return s3_put
@@ -377,7 +381,8 @@ class S3BlobstoreSession:
 
     def import_via_fd(self, getSrcHandle: HandleThunk[Readable[bytes]], blob: str, force: bool = False) -> bool:
         key = self._key(blob)
-        ioFn = _s3_putter(self._bucket, key)
+        md5 = bytes.fromhex(blob)
+        ioFn = _s3_putter(self._bucket, key, md5)
         with getSrcHandle() as src:
             return ioFn(src, self._conn)
 
