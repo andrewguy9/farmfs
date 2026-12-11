@@ -588,10 +588,7 @@ def _writebuf(dst: Writable[bytes], buf: bytes) -> Writable[bytes]:
 def copyfileobj(fsrc: Readable[bytes], fdst: Writable[bytes], length: int = 16 * 1024) -> None:
     """copy data from file-like object fsrc to file-like object fdst"""
     bytes_copied = 0
-    while True:
-        buf = fsrc.read(length)
-        if not buf:
-            break
+    while (buf := fsrc.read(length)):
         fdst.write(buf)
         bytes_copied += len(buf)
 
@@ -602,10 +599,7 @@ def verifiedfilecopier(csum: bytes):
         """copy data from file-like object fsrc to file-like object fdst and validae checksum."""
         bytes_copied = 0
         hasher = md5()
-        while True:
-            buf = fsrc.read(length)
-            if not buf:
-                break
+        while (buf := fsrc.read(length)):
             hasher.update(buf)
             fst.write(buf)
             bytes_copied += len(buf)
