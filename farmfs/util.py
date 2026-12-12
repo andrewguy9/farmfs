@@ -593,6 +593,27 @@ def copyfileobj(fsrc: Readable[bytes], fdst: Writable[bytes], length: int = 16 *
         bytes_copied += len(buf)
 
 
+class ChecksumMismatch(ValueError):
+    """Content did not hash to the blob id it was supposed to have.
+
+    Raised by every verified transfer path (file copy, S3 PUT, HTTP PUT) so callers
+    can catch one type regardless of the blobstore involved.
+
+    blob   -- the expected checksum (the blob id).
+    actual -- the checksum the content really had, when the detecting side knows it.
+    """
+
+    def __init__(self, blob: str, actual: Optional[str] = None, detail: Optional[str] = None):
+        self.blob = blob
+        self.actual = actual
+        msg = f"Checksum mismatch for blob {blob}"
+        if actual is not None:
+            msg += f": content hashed to {actual}"
+        if detail:
+            msg += f" ({detail})"
+        super().__init__(msg)
+
+
 def verifiedfilecopier(csum: str):
 
     def copyfileobjverified(fsrc: Readable[bytes], fst: Writable[bytes], length: int = 16 * 1024) -> None:
@@ -605,7 +626,7 @@ def verifiedfilecopier(csum: str):
             bytes_copied += len(buf)
         digest = hasher.hexdigest()
         if digest != csum:
-            raise ValueError(f"Checksum mismatch. Expected {csum} recived {digest}")
+            raise ChecksumMismatch(csum, digest)
 
     return copyfileobjverified
 

@@ -25,6 +25,7 @@ from urllib.parse import urlparse
 from s3lib import Connection as s3conn, ConnectionLifecycleError, LIST_BUCKET_KEY
 from s3lib.errors import BadDigest
 from farmfs.util import (
+    ChecksumMismatch,
     copyfileobj,
     fmap,
     HandleThunk,
@@ -304,7 +305,8 @@ def _s3_putter(bucket: str, key: str, csum: str | None) -> Callable[[Readable[by
         try:
             result = s3Conn.put_object2(bucket, key, src_fd, if_none_match=True, md5_hint=md5)
         except BadDigest as digest_error:
-            raise ValueError("S3 rejected PUT with checksum mismatch.", digest_error)
+            # Chain the s3lib error so its request id and S3's digests stay available.
+            raise ChecksumMismatch(csum or key, detail="S3 rejected PUT") from digest_error
         already_existed = result is None
         return already_existed
     return s3_put
@@ -464,6 +466,18 @@ def _parse_http_url(http_url: str) -> tuple[Optional[str], Optional[int]]:
     return parsed_url.hostname, parsed_url.port
 
 
+def _http_bad_request_error(blob: str, resp: HTTPResponse) -> ValueError:
+    """Translate a 400 from the farmfs API into the exception the server raised.
+    The server tags checksum failures with code "checksum_mismatch" (see api.py)."""
+    try:
+        payload = json.loads(resp.read())
+    except ValueError:
+        return ValueError(resp.reason)
+    if payload.get("code") == "checksum_mismatch":
+        return ChecksumMismatch(blob, payload.get("actual"), detail="rejected by API server")
+    return ValueError(payload.get("error", resp.reason))
+
+
 class HttpBlobstoreSession:
     """
     A session over a single HTTP connection. Use via HttpBlobstore.session().
@@ -546,7 +560,7 @@ class HttpBlobstoreSession:
             elif resp.status == http.client.OK:
                 dup = True
             elif resp.status == http.client.BAD_REQUEST:
-                raise ValueError(resp.reason)
+                raise _http_bad_request_error(blob, resp)
             else:
                 raise RuntimeError(f"blobstore returned status code: {resp.status}")
         return dup

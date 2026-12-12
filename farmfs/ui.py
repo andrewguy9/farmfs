@@ -7,6 +7,7 @@ from docopt import docopt
 from farmfs.snapshot import KeySnapshot, SnapDelta, Snapshot, SnapshotItem
 from farmfs.util import (
     cardinality,
+    ChecksumMismatch,
     concat,
     concatMap,
     consume,
@@ -1003,6 +1004,11 @@ def blobs_only_in_left(diff: Iterable[Tuple[SIDE, str]]) -> Iterator[str]:
     return (blob for side, blob in diff if side == "left")
 
 
+# Exit code for farmdbg upload/download when a blob's content fails checksum verification.
+# Matches the code `farmdbg check` and `farmfs fsck --checksums` use for corrupt blobs.
+EXIT_CHECKSUM_MISMATCH = 2
+
+
 def copy_blobs(
         blobs: Iterable[str],
         src_bs: FileBlobstore | HttpBlobstore | S3Blobstore,
@@ -1245,20 +1251,28 @@ def dbg_ui(argv: list[str], cwd: Path) -> int:
                 raise ValueError("Invalid upload source")
             scan_pbar = diff_pbar(label="Scanning blobs", quiet=quiet)
             xfer_pbar = lazy_pbar(csum_pbar(label="Uploading blobs", quiet=quiet))
-            n = copy_blobs(
-                xfer_pbar(blobs_only_in_left(scan_pbar(ordered_merge_diff(local_blobs, remote_bs.blobs())))),
-                vol.bs, remote_bs,
-            )
+            try:
+                n = copy_blobs(
+                    xfer_pbar(blobs_only_in_left(scan_pbar(ordered_merge_diff(local_blobs, remote_bs.blobs())))),
+                    vol.bs, remote_bs,
+                )
+            except ChecksumMismatch as cm:
+                print(f"Upload failed: {cm}", file=sys.stderr)
+                return exitcode | EXIT_CHECKSUM_MISMATCH
             print(f"Successfully uploaded: {n} blobs")
         elif args["download"]:
             if not args["userdata"]:
                 raise ValueError("Invalid download source")
             scan_pbar = diff_pbar(label="Scanning blobs", quiet=quiet)
             xfer_pbar = lazy_pbar(csum_pbar(label="Downloading blobs", quiet=quiet))
-            n = copy_blobs(
-                xfer_pbar(blobs_only_in_left(scan_pbar(ordered_merge_diff(remote_bs.blobs(), vol.bs.blobs())))),
-                remote_bs, vol.bs,
-            )
+            try:
+                n = copy_blobs(
+                    xfer_pbar(blobs_only_in_left(scan_pbar(ordered_merge_diff(remote_bs.blobs(), vol.bs.blobs())))),
+                    remote_bs, vol.bs,
+                )
+            except ChecksumMismatch as cm:
+                print(f"Download failed: {cm}", file=sys.stderr)
+                return exitcode | EXIT_CHECKSUM_MISMATCH
             print(f"Successfully downloaded: {n} blobs")
         elif args[
             "check"
