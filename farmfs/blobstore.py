@@ -153,7 +153,6 @@ class FileBlobstoreSession:
             return self._tracked(dst_path.safeopen("wb", lambda _: self._tmp_dir))
         return _write_handle_thunk
 
-    # TODO force and verify should exist all all blobstore types.
     def import_via_fd(self, getSrcHandle: HandleThunk[Readable[bytes]], blob: str, force=False, verify=False) -> bool:
         """
         Imports a new file to the blobstore via copy.
@@ -293,9 +292,12 @@ class FileBlobstore:
         ensure_immutable_readable(path)
 
 
-def _s3_putter(bucket: str, key: str, md5: bytes | None) -> Callable[[Readable[bytes], s3conn], bool]:
+def _s3_putter(bucket: str, key: str, csum: str | None) -> Callable[[Readable[bytes], s3conn], bool]:
     """Returns a function that uploads src_fd to (bucket, key), skipping if the object
-    already exists. Returns True if the blob was already present, False if it was uploaded."""
+    already exists. Returns True if the blob was already present, False if it was uploaded.
+    If csum (a hex MD5 string) is given, S3 verifies the uploaded content against it."""
+    md5 = bytes.fromhex(csum) if csum is not None else None
+
     def s3_put(src_fd: Readable[bytes], s3Conn: s3conn) -> bool:
         # put_object2 with if_none_match=True returns None when the object already exists
         # (upload skipped) and a PutResult when it was freshly uploaded.
@@ -390,11 +392,7 @@ class S3BlobstoreSession:
                       force: bool = False,
                       verify: bool = False) -> bool:
         key = self._key(blob)
-        if verify:
-            md5 = bytes.fromhex(blob)
-        else:
-            md5 = None
-        ioFn = _s3_putter(self._bucket, key, md5)
+        ioFn = _s3_putter(self._bucket, key, blob if verify else None)
         with getSrcHandle() as src:
             return ioFn(src, self._conn)
 
