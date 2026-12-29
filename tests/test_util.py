@@ -494,3 +494,26 @@ def test_is_past_false() -> None:
 def test_is_past_equal() -> None:
     t = datetime(2026, 2, 28, 0, 0, 0, tzinfo=timezone.utc)
     assert is_past(t, t) is True
+
+
+def test_verifiedfilecopier_raises_checksum_mismatch():
+    from farmfs.util import ChecksumMismatch, verifiedfilecopier
+    from hashlib import md5
+    expected = md5(b"a").hexdigest()
+    actual = md5(b"b").hexdigest()
+    dst = io.BytesIO()
+    with pytest.raises(ChecksumMismatch) as exc_info:
+        verifiedfilecopier(expected)(io.BytesIO(b"b"), dst)
+    err = exc_info.value
+    assert isinstance(err, ValueError)
+    assert err.blob == expected
+    assert err.actual == actual
+    assert expected in str(err) and actual in str(err)
+
+
+def test_verifiedfilecopier_passes_on_match():
+    from farmfs.util import verifiedfilecopier
+    from hashlib import md5
+    dst = io.BytesIO()
+    verifiedfilecopier(md5(b"a").hexdigest())(io.BytesIO(b"a"), dst)
+    assert dst.getvalue() == b"a"

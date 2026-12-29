@@ -160,3 +160,37 @@ def test_import_duplicate_is_flagged(bs_with_blob):
     with bs.session() as sess:
         result = sess.import_via_fd(lambda: io.BytesIO(_LIFECYCLE_PAYLOAD), blob)
     assert result is True
+
+
+def test_s3_putter_chains_bad_digest():
+    """S3 rejecting the MD5 hint surfaces as ChecksumMismatch with the s3lib error as cause."""
+    from s3lib.errors import BadDigest
+    from farmfs.blobstore import _s3_putter
+    from farmfs.util import ChecksumMismatch
+
+    csum = build_checksum(b"a")
+    digest_error = BadDigest(400, "Bad Request", "BadDigest", "The Content-MD5 you specified did not match",
+                             "REQ123", {}, b"")
+
+    class FakeConn:
+        def put_object2(self, bucket, key, src, if_none_match, md5_hint):
+            assert md5_hint == bytes.fromhex(csum)
+            raise digest_error
+
+    putter = _s3_putter("bucket", "prefix/" + csum, csum)
+    with pytest.raises(ChecksumMismatch) as exc_info:
+        putter(io.BytesIO(b"b"), FakeConn())
+    assert exc_info.value.blob == csum
+    assert exc_info.value.__cause__ is digest_error
+    assert exc_info.value.__cause__.request_id == "REQ123"
+
+
+def test_s3_putter_no_verify_passes_no_hint():
+    from farmfs.blobstore import _s3_putter
+
+    class FakeConn:
+        def put_object2(self, bucket, key, src, if_none_match, md5_hint):
+            assert md5_hint is None
+            return None  # object already existed
+
+    assert _s3_putter("bucket", "key", None)(io.BytesIO(b"a"), FakeConn()) is True

@@ -208,3 +208,18 @@ def test_api_blob_checksum(vol, client):
     response = client.get(f"/bs/{blob}/checksum")
     assert response.status_code == 200
     assert response.json == {"csum": csuma}
+
+
+def test_api_blob_create_checksum_mismatch(vol, client):
+    """Content that does not hash to <blob> is rejected with a tagged 400 so the
+    HTTP blobstore client can raise ChecksumMismatch."""
+    csuma = build_checksum(b"a")
+    csumb = build_checksum(b"b")
+    response = client.post("/bs", data=b"b", query_string={"blob": csuma})
+    assert response.status_code == 400
+    assert response.json["code"] == "checksum_mismatch"
+    assert response.json["blob"] == csuma
+    assert response.json["actual"] == csumb
+    assert "Checksum mismatch" in response.json["error"]
+    # Nothing was stored under the requested id.
+    assert client.get(f"/bs/{csuma}").status_code == 404

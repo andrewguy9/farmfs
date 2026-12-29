@@ -1148,25 +1148,20 @@ def test_remote_upload_download(
         a_blob.unlink()
         with a_blob.open("w") as fd:
             fd.write("b")
-        b_csum = str(a.checksum())
         ensure_readonly(a_blob)
 
         server_root2 = tmp.join("server2")
         with run_server(server_root2, 5002):
             url2 = get_endpoint(5002) if get_endpoint else str(server_root2)
+            # Every remote type verifies on upload; the CLI reports the mismatch and exits 2.
             r = dbg_ui(
                 delnone(
                     [remote_type, "upload", source_type, snap_name, "--quiet", url2]
                 ),
-                vol1,
-            )
-            captured = capsys.readouterr()
-            assert r == 0
-            r = dbg_ui([remote_type, "check", "--quiet", url2], vol1)
+                vol1)
             captured = capsys.readouterr()
             assert r == 2
-            assert captured.out == blob_a + " " + b_csum + "\n"
-            assert captured.err == ""
+            assert captured.err.startswith(f"Upload failed: Checksum mismatch for blob {blob_a}")
             # Read the files from remote:
             r = dbg_ui([remote_type, "read", url, blob_a, blob_a], vol1)
             captured = capsys.readouterr()
